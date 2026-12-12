@@ -1,5 +1,4 @@
-
-package com.example.capstone1
+package com.nguyenminhduy.rrms
 
 import io.flutter.embedding.android.FlutterActivity
 

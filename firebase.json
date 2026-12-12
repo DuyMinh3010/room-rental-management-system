@@ -21,7 +21,7 @@
       "android": {
         "default": {
           "projectId": "quan-li-phong",
-          "appId": "1:744238998639:android:a99dfa7f656253ba46d99a",
+          "appId": "1:744238998639:android:7a7c166eaa2f089246d99a",
           "fileOutput": "android/app/google-services.json"
         }
       },
@@ -29,7 +29,7 @@
         "lib/firebase_options.dart": {
           "projectId": "quan-li-phong",
           "configurations": {
-            "android": "1:744238998639:android:a99dfa7f656253ba46d99a"
+            "android": "1:744238998639:android:7a7c166eaa2f089246d99a"
           }
         }
       }

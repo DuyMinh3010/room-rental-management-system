@@ -37,8 +37,7 @@ Record? _latestMeterBefore(
 }
 
 class ServicePage extends StatefulWidget {
-  final ValueChanged<int>? onNavigate;
-  const ServicePage({super.key, this.onNavigate});
+  const ServicePage({super.key});
   @override
   State<ServicePage> createState() => _ServicePageState();
 }
@@ -214,25 +213,28 @@ class _ServicePageState extends State<ServicePage> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-            child: SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: FilledButton(
-                onPressed: () => openPage(context, const ServiceEditPage()),
-                style: FilledButton.styleFrom(
-                  backgroundColor: blue,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+              child: SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: FilledButton(
+                  onPressed: () => openPage(context, const ServiceEditPage()),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: blue,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  textStyle: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  child: const Text('+  Thêm dịch vụ'),
                 ),
-                child: const Text('+  Thêm dịch vụ'),
               ),
             ),
           ),
@@ -327,7 +329,6 @@ class _ServicePageState extends State<ServicePage> {
         RoomMeterEntryPage(
           room: updatedRoom,
           initialPeriod: _selectedPeriod,
-          onNavigate: widget.onNavigate,
         ),
       );
     } catch (e) {
@@ -478,7 +479,6 @@ class _ServicePageState extends State<ServicePage> {
                                                   room: r,
                                                   initialPeriod:
                                                       _selectedPeriod,
-                                                  onNavigate: widget.onNavigate,
                                                 ),
                                               ),
                                         child: Padding(
@@ -536,7 +536,6 @@ class _ServicePageState extends State<ServicePage> {
                                           RoomMeterEntryPage(
                                             room: r,
                                             initialPeriod: _selectedPeriod,
-                                            onNavigate: widget.onNavigate,
                                           ),
                                         ),
                                         icon: const Icon(
@@ -562,40 +561,56 @@ class _ServicePageState extends State<ServicePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: canvas,
-    appBar: AppBar(
+  Widget build(BuildContext context) {
+    final canPop = Navigator.canPop(context);
+    return Scaffold(
       backgroundColor: canvas,
-      title: Text(
-        _tab == 0 ? 'Dịch vụ' : 'Nhập chỉ số',
-        style: TextStyle(color: ink, fontSize: 22, fontWeight: FontWeight.w600),
-      ),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: TextButton.icon(
-            onPressed: () => setState(() => _tab = _tab == 0 ? 1 : 0),
-            icon: Icon(
-              _tab == 0 ? Icons.speed_rounded : Icons.list_alt_rounded,
-            ),
-            label: Text(_tab == 0 ? 'Nhập chỉ số' : 'Danh mục'),
+      appBar: AppBar(
+        backgroundColor: canvas,
+        leading: canPop
+            ? IconButton(
+                icon: const Icon(
+                  Icons.chevron_left_rounded,
+                  size: 30,
+                  color: ink,
+                ),
+                onPressed: () => Navigator.maybePop(context),
+              )
+            : null,
+        titleSpacing: canPop ? 0 : null,
+        title: Text(
+          _tab == 0 ? 'Dịch vụ' : 'Nhập chỉ số',
+          style: const TextStyle(
+            color: ink,
+            fontSize: 22,
+            fontWeight: FontWeight.w600,
           ),
         ),
-      ],
-    ),
-    body: _tab == 0 ? _buildServicesTab(context) : _buildMetersTab(context),
-  );
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: TextButton.icon(
+              onPressed: () => setState(() => _tab = _tab == 0 ? 1 : 0),
+              icon: Icon(
+                _tab == 0 ? Icons.speed_rounded : Icons.list_alt_rounded,
+              ),
+              label: Text(_tab == 0 ? 'Nhập chỉ số' : 'Danh mục'),
+            ),
+          ),
+        ],
+      ),
+      body: _tab == 0 ? _buildServicesTab(context) : _buildMetersTab(context),
+    );
+  }
 }
 
 class RoomMeterEntryPage extends StatefulWidget {
   final Record room;
   final String initialPeriod;
-  final ValueChanged<int>? onNavigate;
   const RoomMeterEntryPage({
     super.key,
     required this.room,
     required this.initialPeriod,
-    this.onNavigate,
   });
 
   @override
@@ -1334,50 +1349,45 @@ class _RoomMeterEntryPageState extends State<RoomMeterEntryPage> {
                   ),
                 ),
                 if (meterServices.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: FilledButton(
-                        onPressed: _saving
-                            ? null
-                            : () => _saveAll(
-                                widget.room.id,
-                                meterServices,
-                                meters,
-                              ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: blue,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        child: _saving
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: FilledButton(
+                          onPressed: _saving
+                              ? null
+                              : () => _saveAll(
+                                  widget.room.id,
+                                  meterServices,
+                                  meters,
                                 ),
-                              )
-                            : const Text('Lưu chỉ số'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: blue,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: _saving
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Lưu chỉ số'),
+                        ),
                       ),
                     ),
-                  ),
-                if (widget.onNavigate != null)
-                  RrmsBottomBar(
-                    selectedIndex: 2,
-                    onTap: (index) {
-                      Navigator.of(context).pop();
-                      widget.onNavigate?.call(index);
-                    },
                   ),
               ],
             );

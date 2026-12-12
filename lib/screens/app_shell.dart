@@ -7,11 +7,8 @@ import 'package:flutter/material.dart';
 import '../services/google_auth_service.dart';
 import '../widgets/common.dart';
 import 'room_page.dart';
-import 'tenant_list_page.dart';
-import 'service_page.dart';
 import 'invoice_page.dart';
 import 'contract_page.dart';
-import 'maintenance_page.dart';
 import 'account_page.dart';
 import 'notification_page.dart';
 import 'tenant_portal_content.dart';
@@ -254,18 +251,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!_landlordMode) return _tenantView(context);
     final pages = [
       const RoomPage(),
-      const TenantListPage(),
-      ServicePage(onNavigate: (v) => setState(() => index = v)),
       const InvoicePage(),
       const ContractPage(),
-      const MaintenancePage(),
       AccountPage(onSwitchToTenant: () => _switchMode(false)),
     ];
+    final currentIndex = index.clamp(0, pages.length - 1);
     return Scaffold(
       backgroundColor: canvas,
-      body: pages[index],
+      body: pages[currentIndex],
       bottomNavigationBar: RrmsBottomBar(
-        selectedIndex: index,
+        selectedIndex: currentIndex,
         onTap: (v) => setState(() => index = v),
       ),
     );

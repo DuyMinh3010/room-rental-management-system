@@ -31,19 +31,32 @@ class _TenantListPageState extends State<TenantListPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: canvas,
-    appBar: AppBar(
+  Widget build(BuildContext context) {
+    final canPop = Navigator.canPop(context);
+    return Scaffold(
       backgroundColor: canvas,
-      title: const Text(
-        'Người thuê',
-        style: TextStyle(
-          color: ink,
-          fontSize: 22,
-          fontWeight: FontWeight.w600,
+      appBar: AppBar(
+        backgroundColor: canvas,
+        leading: canPop
+            ? IconButton(
+                icon: const Icon(
+                  Icons.chevron_left_rounded,
+                  size: 30,
+                  color: ink,
+                ),
+                onPressed: () => Navigator.maybePop(context),
+              )
+            : null,
+        titleSpacing: canPop ? 0 : null,
+        title: const Text(
+          'Người thuê',
+          style: TextStyle(
+            color: ink,
+            fontSize: 22,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
-    ),
     body: RecordsView(
       collection: 'tenants',
       builder: (_, all) => RecordsView(
@@ -360,5 +373,6 @@ class _TenantListPageState extends State<TenantListPage> {
         ),
       ),
     ),
-  );
+    );
+  }
 }

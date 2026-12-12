@@ -453,11 +453,8 @@ class RrmsBottomBar extends StatelessWidget {
 
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Phòng'),
-    (Icons.person_outline_rounded, Icons.person_rounded, 'Người thuê'),
-    (Icons.bolt_outlined, Icons.bolt_rounded, 'Dịch vụ'),
     (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Hóa đơn'),
     (Icons.description_outlined, Icons.description_rounded, 'Hợp đồng'),
-    (Icons.handyman_outlined, Icons.handyman_rounded, 'Bảo trì'),
     (Icons.settings_outlined, Icons.settings_rounded, 'Tài khoản'),
   ];
 
@@ -482,10 +479,10 @@ class RrmsBottomBar extends StatelessWidget {
                   child: Center(
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 5,
+                        horizontal: 10,
+                        vertical: 6,
                       ),
                       decoration: BoxDecoration(
                         color: active ? softBlue : Colors.transparent,
@@ -496,7 +493,7 @@ class RrmsBottomBar extends StatelessWidget {
                         children: [
                           Icon(
                             active ? item.$2 : item.$1,
-                            size: 19,
+                            size: 22,
                             color: active ? blue : muted,
                           ),
                           const SizedBox(height: 3),
@@ -507,7 +504,7 @@ class RrmsBottomBar extends StatelessWidget {
                               maxLines: 1,
                               style: TextStyle(
                                 color: active ? blue : muted,
-                                fontSize: 9,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),

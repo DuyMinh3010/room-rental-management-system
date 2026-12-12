@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -24,7 +26,7 @@ class _LoginPageState extends State<LoginPage> {
   bool busy = false, googleBusy = false, hidden = true;
   _LoginRole? selectedRole;
   String? emailAuthError, passwordAuthError, inviteAuthError;
-  String? roleAuthError;
+  String? roleAuthError, googleAuthError;
 
   @override
   void dispose() {
@@ -53,6 +55,7 @@ class _LoginPageState extends State<LoginPage> {
       passwordAuthError = null;
       inviteAuthError = null;
       roleAuthError = null;
+      googleAuthError = null;
       busy = true;
     });
     authTransitioning.value = true;
@@ -70,7 +73,13 @@ class _LoginPageState extends State<LoginPage> {
         manager = await FirebaseFirestore.instance
             .collection('managers')
             .doc(user.uid)
-            .get();
+            .get()
+            .timeout(const Duration(seconds: 20));
+      } on TimeoutException {
+        await FirebaseAuth.instance.signOut();
+        throw StateError(
+          'Không tải được thông tin tài khoản kịp thời. Vui lòng kiểm tra mạng và thử lại.',
+        );
       } catch (_) {
         await FirebaseAuth.instance.signOut();
         rethrow;
@@ -147,13 +156,20 @@ class _LoginPageState extends State<LoginPage> {
       passwordAuthError = null;
       inviteAuthError = null;
       roleAuthError = null;
+      googleAuthError = null;
       busy = true;
       googleBusy = true;
     });
     authTransitioning.value = true;
     try {
       final credential = await GoogleAuthService.signInWithGoogle();
-      if (credential == null) return;
+      if (credential == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          message(context, 'Bạn đã hủy đăng nhập Google.');
+        }
+        return;
+      }
       final user = credential.user;
       if (user == null) {
         throw StateError('Firebase không trả về tài khoản Google vừa đăng nhập');
@@ -163,7 +179,13 @@ class _LoginPageState extends State<LoginPage> {
         manager = await FirebaseFirestore.instance
             .collection('managers')
             .doc(user.uid)
-            .get();
+            .get()
+            .timeout(const Duration(seconds: 20));
+      } on TimeoutException {
+        await GoogleAuthService.signOut();
+        throw StateError(
+          'Không tải được thông tin tài khoản kịp thời. Vui lòng kiểm tra mạng và thử lại.',
+        );
       } catch (_) {
         await GoogleAuthService.signOut();
         rethrow;
@@ -194,6 +216,10 @@ class _LoginPageState extends State<LoginPage> {
         );
         if (submitted == null) {
           await GoogleAuthService.signOut();
+          if (mounted) {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            message(context, 'Đã hủy thiết lập tài khoản Chủ trọ.');
+          }
           return;
         }
         try {
@@ -235,6 +261,7 @@ class _LoginPageState extends State<LoginPage> {
             final detail = errorText(e);
             setState(() => inviteAuthError = detail);
             inviteFieldKey.currentState?.validate();
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
             message(context, detail);
           }
           return;
@@ -248,14 +275,22 @@ class _LoginPageState extends State<LoginPage> {
           ? switch (e.code) {
               'account-exists-with-different-credential' =>
                 'Email này đã được đăng ký bằng Email/Mật khẩu. Hãy đăng nhập bằng mật khẩu.',
+              'invalid-credential' =>
+                'Thông tin xác thực Google không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.',
               'user-disabled' => 'Tài khoản này đã bị vô hiệu hóa',
               'operation-not-allowed' =>
                 'Đăng nhập Google chưa được bật trên Firebase Authentication',
               'network-request-failed' =>
                 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại',
+              'app-not-authorized' || 'invalid-api-key' =>
+                'Ứng dụng chưa khớp cấu hình Firebase/SHA-1. Vui lòng kiểm tra lại cấu hình OAuth.',
+              'too-many-requests' =>
+                'Quá nhiều yêu cầu đăng nhập. Vui lòng thử lại sau ít phút.',
               _ => errorText(e),
             }
           : errorText(e);
+      setState(() => googleAuthError = text);
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
       message(context, text);
     } finally {
       authTransitioning.value = false;
@@ -336,6 +371,7 @@ class _LoginPageState extends State<LoginPage> {
                   selectedRole = role;
                   roleAuthError = null;
                   inviteAuthError = null;
+                  googleAuthError = null;
                 }),
           child: Container(
             height: 46,
@@ -720,6 +756,46 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                         ),
                       ),
+                      if (googleAuthError != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFFFECACA),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 1),
+                                child: Icon(
+                                  Icons.error_outline_rounded,
+                                  size: 15,
+                                  color: Color(0xFFB91C1C),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  googleAuthError!,
+                                  style: const TextStyle(
+                                    color: Color(0xFFB91C1C),
+                                    fontSize: 11.5,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       const Text(
                         'Lần đầu đăng nhập? Bổ sung SĐT và thông tin cá nhân.',

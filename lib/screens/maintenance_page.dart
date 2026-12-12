@@ -68,32 +68,45 @@ class _MaintenancePageState extends State<MaintenancePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: canvas,
-    appBar: AppBar(
+  Widget build(BuildContext context) {
+    final canPop = Navigator.canPop(context);
+    return Scaffold(
       backgroundColor: canvas,
-      title: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Bảo trì',
-            style: TextStyle(
-              color: ink,
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
+      appBar: AppBar(
+        backgroundColor: canvas,
+        leading: canPop
+            ? IconButton(
+                icon: const Icon(
+                  Icons.chevron_left_rounded,
+                  size: 30,
+                  color: ink,
+                ),
+                onPressed: () => Navigator.maybePop(context),
+              )
+            : null,
+        titleSpacing: canPop ? 0 : null,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Bảo trì',
+              style: TextStyle(
+                color: ink,
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-          Text(
-            'Theo dõi yêu cầu sửa chữa',
-            style: TextStyle(
-              color: muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
+            Text(
+              'Theo dõi yêu cầu sửa chữa',
+              style: TextStyle(
+                color: muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
     floatingActionButton: SizedBox(
       width: 58,
       height: 58,
@@ -267,7 +280,8 @@ class _MaintenancePageState extends State<MaintenancePage> {
         ),
       ),
     ),
-  );
+    );
+  }
 }
 
 class MaintenanceDetailPage extends StatelessWidget {

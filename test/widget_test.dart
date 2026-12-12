@@ -8,8 +8,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:capstone1/firebase_options.dart';
 import 'package:capstone1/screens/login_page.dart';
 import 'package:capstone1/screens/register_page.dart';
+import 'package:capstone1/screens/room_page.dart';
+import 'package:capstone1/services/google_auth_service.dart';
+import 'package:capstone1/widgets/common.dart';
 
 void main() {
   testWidgets('login page renders', (WidgetTester tester) async {
@@ -136,5 +140,71 @@ void main() {
     await tester.enterText(inviteField, 'ABCD1234');
     await tester.pump();
     expect(find.text('Mã mời gồm 6–8 ký tự chữ và số'), findsNothing);
+  });
+
+  test('Firebase Android appId and Google serverClientId match RRMS release', () {
+    expect(
+      DefaultFirebaseOptions.android.appId,
+      '1:744238998639:android:7a7c166eaa2f089246d99a',
+    );
+    expect(
+      GoogleAuthService.serverClientId,
+      '744238998639-krci5o2vka5gnjfiagmkdv23ismp461q.apps.googleusercontent.com',
+    );
+  });
+
+  testWidgets('RrmsBottomBar renders only 4 tabs', (WidgetTester tester) async {
+    int? tapped;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: RrmsBottomBar(
+            selectedIndex: 0,
+            onTap: (index) => tapped = index,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Phòng'), findsOneWidget);
+    expect(find.text('Hóa đơn'), findsOneWidget);
+    expect(find.text('Hợp đồng'), findsOneWidget);
+    expect(find.text('Tài khoản'), findsOneWidget);
+    expect(find.text('Người thuê'), findsNothing);
+    expect(find.text('Dịch vụ'), findsNothing);
+    expect(find.text('Bảo trì'), findsNothing);
+
+    await tester.tap(find.text('Hóa đơn'));
+    expect(tapped, 1);
+    await tester.tap(find.text('Hợp đồng'));
+    expect(tapped, 2);
+    await tester.tap(find.text('Tài khoản'));
+    expect(tapped, 3);
+  });
+
+  testWidgets('RoomQuickTaskbar navigates to Tenants, Services, Maintenance', (
+    WidgetTester tester,
+  ) async {
+    final tapped = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RoomQuickTaskbar(
+            onOpenTenants: () => tapped.add('tenants'),
+            onOpenServices: () => tapped.add('services'),
+            onOpenMaintenance: () => tapped.add('maintenance'),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Người thuê'), findsOneWidget);
+    expect(find.text('Dịch vụ'), findsOneWidget);
+    expect(find.text('Bảo trì'), findsOneWidget);
+
+    await tester.tap(find.text('Người thuê'));
+    await tester.tap(find.text('Dịch vụ'));
+    await tester.tap(find.text('Bảo trì'));
+    expect(tapped, ['tenants', 'services', 'maintenance']);
   });
 }
