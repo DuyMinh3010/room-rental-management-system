@@ -28,7 +28,7 @@ class TenantPortalContent extends StatelessWidget {
   final int index;
   final Map<String, dynamic> data;
   final ValueChanged<int> onNavigate;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   final bool isLandlordAccount;
   final VoidCallback? onSwitchToLandlord;
   final VoidCallback? onUpgradeToLandlord;
@@ -168,7 +168,7 @@ class _TenantOverview extends StatelessWidget {
   final Map<String, dynamic> tenant, room;
   final List<Record> invoices, contracts, maintenance;
   final ValueChanged<int> onNavigate;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
 
   const _TenantOverview({
     required this.tenant,
@@ -205,7 +205,7 @@ class _TenantOverview extends StatelessWidget {
         : null;
 
     return RefreshIndicator(
-      onRefresh: () async => onRefresh(),
+      onRefresh: onRefresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         children: [
@@ -329,7 +329,8 @@ class _TenantOverview extends StatelessWidget {
                   landlord: false,
                 ),
               );
-              onRefresh();
+              if (!context.mounted) return;
+              await onRefresh();
             },
             child: _portalCard(
               color: softBlue,
@@ -424,7 +425,7 @@ class _TenantOverview extends StatelessWidget {
 
 class _TenantInvoices extends StatefulWidget {
   final List<Record> invoices;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   const _TenantInvoices({required this.invoices, required this.onRefresh});
 
   @override
@@ -462,7 +463,7 @@ class _TenantInvoicesState extends State<_TenantInvoices> {
         .fold<num>(0, (total, b) => total + (b.number('total') ?? 0));
 
     return RefreshIndicator(
-      onRefresh: () async => widget.onRefresh(),
+      onRefresh: widget.onRefresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
         children: [
@@ -597,7 +598,8 @@ class _TenantInvoicesState extends State<_TenantInvoices> {
                         context,
                         InvoiceDetailPage(invoiceId: bill.id, landlord: false),
                       );
-                      widget.onRefresh();
+                      if (!mounted) return;
+                      await widget.onRefresh();
                     },
                   ),
                 );
@@ -839,7 +841,7 @@ class _TenantContracts extends StatelessWidget {
 class _TenantMaintenance extends StatefulWidget {
   final List<Record> maintenance;
   final String roomName;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   const _TenantMaintenance({
     required this.maintenance,
     required this.roomName,
@@ -861,19 +863,26 @@ class _TenantMaintenanceState extends State<_TenantMaintenance> {
       builder: (_) => const _TenantMaintenanceForm(),
     );
     if (request == null || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+    });
     try {
       await store.tenantPortal(action: 'createMaintenance', data: request);
-      if (!mounted) return;
-      widget.onRefresh();
-      message(this.context, 'Đã gửi yêu cầu bảo trì đến chủ trọ');
-    } catch (error) {
+    } catch (error, st) {
       if (mounted) {
-        message(this.context, errorText(error));
+        showError(this.context, error, st);
       }
+      return;
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
     }
+    if (!mounted) return;
+    message(this.context, 'Đã gửi yêu cầu bảo trì đến chủ trọ');
+    await widget.onRefresh();
   }
 
   Future<void> _cancelRequest(BuildContext context, Record item) async {
@@ -883,22 +892,29 @@ class _TenantMaintenanceState extends State<_TenantMaintenance> {
       'Hủy yêu cầu bảo trì "${item.text('title')}"?',
     );
     if (!ok || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+    });
     try {
       await store.tenantPortal(
         action: 'cancelMaintenance',
         data: {'id': item.id},
       );
-      if (!mounted) return;
-      widget.onRefresh();
-      message(this.context, 'Đã hủy yêu cầu bảo trì');
-    } catch (error) {
+    } catch (error, st) {
       if (mounted) {
-        message(this.context, errorText(error));
+        showError(this.context, error, st);
       }
+      return;
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
     }
+    if (!mounted) return;
+    message(this.context, 'Đã hủy yêu cầu bảo trì');
+    await widget.onRefresh();
   }
 
   void _showDetailSheet(BuildContext context, Record item) {
@@ -1024,7 +1040,7 @@ class _TenantMaintenanceState extends State<_TenantMaintenance> {
         .toList();
 
     return RefreshIndicator(
-      onRefresh: () async => widget.onRefresh(),
+      onRefresh: widget.onRefresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
         children: [
@@ -1294,7 +1310,7 @@ class _TenantMaintenanceFormState extends State<_TenantMaintenanceForm> {
 class _TenantAccount extends StatelessWidget {
   final Map<String, dynamic> tenant, room, landlord;
   final bool isLandlordAccount;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   final VoidCallback? onSwitchToLandlord;
   final VoidCallback? onUpgradeToLandlord;
   const _TenantAccount({
@@ -1313,7 +1329,6 @@ class _TenantAccount extends StatelessWidget {
       builder: (_) => const _EnterInviteCodeDialog(),
     );
     if (result == null || !context.mounted) return;
-    onRefresh();
     final roomName = '${result['roomName'] ?? ''}'.trim();
     message(
       context,
@@ -1321,6 +1336,7 @@ class _TenantAccount extends StatelessWidget {
           ? 'Đã tham gia $roomName thành công!'
           : 'Đã cập nhật phòng thuê thành công!',
     );
+    await onRefresh();
   }
 
   @override
@@ -1488,9 +1504,9 @@ class _TenantAccount extends StatelessWidget {
                           if (context.mounted) {
                             message(context, 'Đã gửi email đặt lại mật khẩu');
                           }
-                        } catch (error) {
+                        } catch (error, st) {
                           if (context.mounted) {
-                            message(context, errorText(error));
+                            showError(context, error, st);
                           }
                         }
                       },

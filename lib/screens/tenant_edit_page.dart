@@ -302,8 +302,8 @@ class _TenantEditPageState extends State<TenantEditPage> {
               : 'Đã lưu thông tin người thuê',
         );
       }
-    } catch (e) {
-      if (mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (mounted) showError(context, e, st);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

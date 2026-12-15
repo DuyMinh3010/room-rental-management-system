@@ -52,12 +52,11 @@ class GoogleAuthService {
         'Không khởi tạo được Google Play Services kịp thời. Vui lòng thử lại.',
       );
     } on PlatformException catch (e) {
-      debugPrint('GoogleSignIn init PlatformException: ${e.code} ${e.message}');
-      final detail = e.message?.trim();
+      if (kDebugMode) {
+        debugPrint('GoogleSignIn init PlatformException: ${e.code} ${e.message}');
+      }
       throw StateError(
-        detail == null || detail.isEmpty
-            ? 'Không khởi tạo được Google Sign-In (${e.code}).'
-            : 'Không khởi tạo được Google Sign-In (${e.code}): $detail',
+        'Không khởi tạo được dịch vụ đăng nhập Google. Vui lòng thử lại.',
       );
     }
 
@@ -79,10 +78,11 @@ class GoogleAuthService {
       );
     } on GoogleSignInException catch (e) {
       final detail = e.description?.trim() ?? '';
-      final detailSuffix = detail.isEmpty ? '' : ' ($detail)';
-      debugPrint(
-        'GoogleSignInException: code=${e.code.name}, description=$detail, details=${e.details}',
-      );
+      if (kDebugMode) {
+        debugPrint(
+          'GoogleSignInException: code=${e.code.name}, description=$detail, details=${e.details}',
+        );
+      }
 
       switch (e.code) {
         case GoogleSignInExceptionCode.canceled:
@@ -95,30 +95,30 @@ class GoogleAuthService {
           }
           if (detail.isNotEmpty && _looksLikeOAuthConfigError(detail)) {
             throw StateError(
-              'Lỗi xác thực OAuth Google Sign-In$detailSuffix. '
-              'Kiểm tra SHA-1 (gồm App Signing trên Google Play) và Web Client ID.',
+              'Xác thực Google chưa thành công do cấu hình OAuth chưa khớp. '
+              'Vui lòng thử lại hoặc đăng nhập bằng Email.',
             );
           }
           return null;
         case GoogleSignInExceptionCode.interrupted:
           throw StateError(
-            'Quá trình đăng nhập Google bị gián đoạn$detailSuffix. Vui lòng thử lại.',
+            'Quá trình đăng nhập Google bị gián đoạn. Vui lòng thử lại.',
           );
         case GoogleSignInExceptionCode.clientConfigurationError:
           throw StateError(
-            'Lỗi cấu hình OAuth Google Sign-In (kiểm tra Web Client ID, SHA-1 và google-services.json)$detailSuffix.',
+            'Cấu hình đăng nhập Google chưa khớp trên thiết bị này. Vui lòng thử lại sau.',
           );
         case GoogleSignInExceptionCode.providerConfigurationError:
           throw StateError(
-            'Thiết bị chưa sẵn sàng Google Play Services hoặc Credential Manager$detailSuffix.',
+            'Thiết bị chưa sẵn sàng dịch vụ Google Play Services. Vui lòng cập nhật và thử lại.',
           );
         case GoogleSignInExceptionCode.uiUnavailable:
           throw StateError(
-            'Không thể hiển thị hộp thoại đăng nhập Google lúc này. Vui lòng thử lại$detailSuffix.',
+            'Không thể hiển thị hộp thoại đăng nhập Google lúc này. Vui lòng thử lại.',
           );
         case GoogleSignInExceptionCode.userMismatch:
           throw StateError(
-            'Tài khoản Google không khớp với phiên đăng nhập hiện tại. Vui lòng thử lại$detailSuffix.',
+            'Tài khoản Google không khớp với phiên đăng nhập hiện tại. Vui lòng thử lại.',
           );
         case GoogleSignInExceptionCode.unknownError:
           final lower = detail.toLowerCase();
@@ -126,29 +126,25 @@ class GoogleAuthService {
               lower.contains('no_credential') ||
               lower.contains('cannot find a matching credential')) {
             throw StateError(
-              'Không tìm thấy tài khoản Google khả dụng trên thiết bị hoặc cấu hình OAuth/SHA-1 chưa khớp. '
-              'Hãy kiểm tra tài khoản Google trên máy và thử lại.',
+              'Không tìm thấy tài khoản Google khả dụng trên thiết bị. '
+              'Hãy kiểm tra đã đăng nhập tài khoản Google trên máy và thử lại.',
             );
           }
           if (_looksLikeOAuthConfigError(detail)) {
             throw StateError(
-              'Lỗi OAuth Google Sign-In$detailSuffix. '
-              'Kiểm tra SHA-1 (kể cả App Signing trên Google Play) và Web Client ID trong Firebase.',
+              'Xác thực Google chưa thành công. Vui lòng kiểm tra mạng hoặc đăng nhập bằng Email.',
             );
           }
           throw StateError(
-            detail.isEmpty
-                ? 'Đăng nhập Google thất bại (${e.code.name}). Vui lòng thử lại.'
-                : 'Đăng nhập Google thất bại: $detail',
+            'Đăng nhập Google không thành công. Vui lòng kiểm tra kết nối mạng và thử lại.',
           );
       }
     } on PlatformException catch (e) {
-      debugPrint('GoogleSignIn PlatformException: ${e.code} ${e.message}');
-      final detail = e.message?.trim();
+      if (kDebugMode) {
+        debugPrint('GoogleSignIn PlatformException: ${e.code} ${e.message}');
+      }
       throw StateError(
-        detail == null || detail.isEmpty
-            ? 'Lỗi hệ thống Google Sign-In (${e.code}). Vui lòng thử lại.'
-            : 'Lỗi hệ thống Google Sign-In (${e.code}): $detail',
+        'Không thể kết nối dịch vụ đăng nhập Google. Vui lòng thử lại.',
       );
     }
 

@@ -319,21 +319,22 @@ class _ServicePageState extends State<ServicePage> {
         'assignServices',
         args: {'roomId': room.id, 'serviceIds': allServiceIds},
       );
-      if (!context.mounted) return;
-      final updatedRoom = Record(room.id, {
-        ...room.data,
-        'serviceIds': allServiceIds,
-      });
-      await openPage(
-        context,
-        RoomMeterEntryPage(
-          room: updatedRoom,
-          initialPeriod: _selectedPeriod,
-        ),
-      );
-    } catch (e) {
-      if (context.mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (context.mounted) showError(context, e, st);
+      return;
     }
+    if (!context.mounted) return;
+    final updatedRoom = Record(room.id, {
+      ...room.data,
+      'serviceIds': allServiceIds,
+    });
+    await openPage(
+      context,
+      RoomMeterEntryPage(
+        room: updatedRoom,
+        initialPeriod: _selectedPeriod,
+      ),
+    );
   }
 
   Widget _buildMetersTab(BuildContext context) {
@@ -739,8 +740,8 @@ class _RoomMeterEntryPageState extends State<RoomMeterEntryPage> {
         Navigator.pop(context);
         message(context, 'Đã lưu chỉ số lên Firebase');
       }
-    } catch (e) {
-      if (mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (mounted) showError(context, e, st);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1017,9 +1018,11 @@ class _RoomMeterEntryPageState extends State<RoomMeterEntryPage> {
                                                     ),
                                                   ],
                                                   onChanged: (_) => setState(
-                                                    () => _fieldErrors.remove(
-                                                      '${s.id}_previous',
-                                                    ),
+                                                    () {
+                                                      _fieldErrors.remove(
+                                                        '${s.id}_previous',
+                                                      );
+                                                    },
                                                   ),
                                                   style: const TextStyle(
                                                     color: ink,
@@ -1107,9 +1110,11 @@ class _RoomMeterEntryPageState extends State<RoomMeterEntryPage> {
                                               ),
                                             ],
                                             onChanged: (_) => setState(
-                                              () => _fieldErrors.remove(
-                                                '${s.id}_current',
-                                              ),
+                                              () {
+                                                _fieldErrors.remove(
+                                                  '${s.id}_current',
+                                                );
+                                              },
                                             ),
                                             style: const TextStyle(
                                               color: ink,

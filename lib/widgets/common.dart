@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,7 +8,8 @@ import '../models/record.dart';
 import '../services/app_store.dart';
 import '../utils/validators.dart';
 
-export '../services/app_store.dart' show errorText;
+export '../services/app_store.dart'
+    show errorText, isInternalTechnicalError, looksLikeRawTechnicalText;
 
 const blue = Color(0xFFF26522);
 const softBlue = Color(0xFFFFF1E8);
@@ -20,8 +22,38 @@ final store = AppStore.instance;
 final authTransitioning = ValueNotifier<bool>(false);
 final preferredLandlordMode = ValueNotifier<bool?>(null);
 
-void message(BuildContext context, String text) =>
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+void message(BuildContext context, String text) {
+  if (!context.mounted) return;
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return;
+  if (looksLikeRawTechnicalText(trimmed)) {
+    if (kDebugMode) {
+      debugPrint('Blocked technical message from SnackBar: $trimmed');
+    }
+    return;
+  }
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(trimmed)));
+}
+
+void showError(
+  BuildContext context,
+  Object? error, [
+  StackTrace? stackTrace,
+]) {
+  if (isInternalTechnicalError(error)) {
+    if (kDebugMode) {
+      debugPrint('Suppressed internal error from SnackBar: $error');
+      if (stackTrace != null) debugPrint('$stackTrace');
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  final text = errorText(error).trim();
+  if (text.isEmpty) return;
+  message(context, text);
+}
 
 Future<void> perform(
   BuildContext context,
@@ -43,10 +75,12 @@ Future<void> perform(
       Navigator.of(context, rootNavigator: true).pop();
       message(context, success);
     }
-  } catch (e) {
+  } catch (e, st) {
     if (context.mounted) {
       Navigator.of(context, rootNavigator: true).pop();
-      message(context, errorText(e));
+      showError(context, e, st);
+    } else if (kDebugMode) {
+      debugPrint('Error after context unmounted: $e\n$st');
     }
   }
 }
@@ -727,8 +761,8 @@ class _EditFormState extends State<EditForm> {
         Navigator.pop(context);
         message(context, 'Đã thêm phòng mới thành công');
       }
-    } catch (e) {
-      if (mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (mounted) showError(context, e, st);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -1323,8 +1357,8 @@ class _RoomTransferDialogState extends State<_RoomTransferDialog> {
         context,
         'Đã chuyển phòng thành công và gửi thông báo xác nhận cho người thuê',
       );
-    } catch (e) {
-      if (mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (mounted) showError(context, e, st);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

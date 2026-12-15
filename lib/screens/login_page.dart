@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/google_auth_service.dart';
 import '../utils/validators.dart';
@@ -109,7 +110,11 @@ class _LoginPageState extends State<LoginPage> {
         }
       }
       preferredLandlordMode.value = wantsLandlord;
-    } catch (e) {
+    } catch (e, st) {
+      if (isInternalTechnicalError(e)) {
+        if (kDebugMode) debugPrint('Internal error in _login: $e\n$st');
+        return;
+      }
       if (!mounted) return;
       setState(() {
         if (e is FirebaseAuthException) {
@@ -255,21 +260,28 @@ class _LoginPageState extends State<LoginPage> {
       if (!wantsLandlord && rawInvite.isNotEmpty) {
         try {
           await store.joinRoomByInviteCode(rawInvite);
-        } catch (e) {
+        } catch (e, st) {
           await GoogleAuthService.signOut();
           if (mounted) {
+            if (isInternalTechnicalError(e)) {
+              if (kDebugMode) debugPrint('Internal error on invite join: $e\n$st');
+              return;
+            }
             final detail = errorText(e);
             setState(() => inviteAuthError = detail);
             inviteFieldKey.currentState?.validate();
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-            message(context, detail);
+            showError(context, e, st);
           }
           return;
         }
       }
 
       preferredLandlordMode.value = wantsLandlord;
-    } catch (e) {
+    } catch (e, st) {
+      if (isInternalTechnicalError(e)) {
+        if (kDebugMode) debugPrint('Internal error in _loginWithGoogle: $e\n$st');
+        return;
+      }
       if (!mounted) return;
       final text = e is FirebaseAuthException
           ? switch (e.code) {
@@ -283,14 +295,13 @@ class _LoginPageState extends State<LoginPage> {
               'network-request-failed' =>
                 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại',
               'app-not-authorized' || 'invalid-api-key' =>
-                'Ứng dụng chưa khớp cấu hình Firebase/SHA-1. Vui lòng kiểm tra lại cấu hình OAuth.',
+                'Ứng dụng chưa khớp cấu hình xác thực. Vui lòng thử lại sau.',
               'too-many-requests' =>
                 'Quá nhiều yêu cầu đăng nhập. Vui lòng thử lại sau ít phút.',
               _ => errorText(e),
             }
           : errorText(e);
       setState(() => googleAuthError = text);
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
       message(context, text);
     } finally {
       authTransitioning.value = false;
@@ -318,7 +329,11 @@ class _LoginPageState extends State<LoginPage> {
       if (mounted) {
         message(context, 'Nếu email hợp lệ, hãy kiểm tra thư đặt lại mật khẩu');
       }
-    } catch (e) {
+    } catch (e, st) {
+      if (isInternalTechnicalError(e)) {
+        if (kDebugMode) debugPrint('Internal error in _resetPassword: $e\n$st');
+        return;
+      }
       if (!mounted) return;
       setState(() {
         emailAuthError = e is FirebaseAuthException

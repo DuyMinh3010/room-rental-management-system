@@ -86,8 +86,8 @@ class _ServiceEditPageState extends State<ServiceEditPage> {
         Navigator.pop(context);
         message(context, 'Đã lưu lên Firebase');
       }
-    } catch (e) {
-      if (mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (mounted) showError(context, e, st);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

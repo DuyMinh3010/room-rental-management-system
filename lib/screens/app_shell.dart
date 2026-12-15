@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/google_auth_service.dart';
@@ -30,7 +31,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool upgradingToLandlord = false;
   final inviteController = TextEditingController();
   String? inviteError;
-  Future<Map<String, dynamic>?>? tenantPortalFuture;
+  Map<String, dynamic>? _tenantPortalData;
+  Object? _tenantPortalError;
+  bool _tenantPortalLoading = false;
+  bool _tenantPortalLoadedOnce = false;
+  int _tenantPortalLoadSeq = 0;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userMappingSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _tenantDocSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tenantUidQuerySub;
@@ -45,9 +50,51 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _landlordMode = widget.landlord && (preferredLandlordMode.value ?? true);
+    if (!_landlordMode) {
+      _tenantPortalLoading = true;
+      unawaited(_reloadTenantPortal());
+    }
     WidgetsBinding.instance.addObserver(this);
     _setupTenantRealtimeWatch();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkBilling());
+  }
+
+  Future<void> _reloadTenantPortal({bool resetIndex = false}) async {
+    final seq = ++_tenantPortalLoadSeq;
+    if (mounted &&
+        (!_tenantPortalLoadedOnce ||
+            resetIndex ||
+            _tenantPortalError != null)) {
+      setState(() {
+        if (resetIndex) tenantIndex = 0;
+        if (!_tenantPortalLoadedOnce || _tenantPortalError != null) {
+          _tenantPortalLoading = true;
+        }
+        _tenantPortalError = null;
+      });
+    }
+    try {
+      final data = await store.loadTenantPortalOrNull();
+      if (!mounted || seq != _tenantPortalLoadSeq) return;
+      setState(() {
+        _tenantPortalData = data;
+        _tenantPortalError = null;
+        _tenantPortalLoading = false;
+        _tenantPortalLoadedOnce = true;
+      });
+    } catch (e, st) {
+      if (kDebugMode) {
+        debugPrint('Chưa tải được dữ liệu cổng người thuê: $e\n$st');
+      }
+      if (!mounted || seq != _tenantPortalLoadSeq) return;
+      setState(() {
+        if (_tenantPortalData == null) {
+          _tenantPortalError = e;
+        }
+        _tenantPortalLoading = false;
+        _tenantPortalLoadedOnce = true;
+      });
+    }
   }
 
   void _setupTenantRealtimeWatch() {
@@ -168,10 +215,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
       });
     }
-    setState(() {
-      tenantIndex = 0;
-      tenantPortalFuture = store.loadTenantPortalOrNull();
-    });
+    unawaited(_reloadTenantPortal(resetIndex: true));
   }
 
   void _cancelTenantRealtimeWatch() {
@@ -191,9 +235,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _landlordMode = preferredLandlordMode.value ?? true;
       if (_landlordMode) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _checkBilling());
+      } else if (!_tenantPortalLoadedOnce && !_tenantPortalLoading) {
+        unawaited(_reloadTenantPortal());
       }
     } else if (oldWidget.landlord && !widget.landlord) {
       _landlordMode = false;
+      _tenantPortalLoadedOnce = false;
+      _tenantPortalData = null;
+      _tenantPortalError = null;
+      _tenantPortalLoading = true;
+      unawaited(_reloadTenantPortal(resetIndex: true));
     }
   }
 
@@ -215,8 +266,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         if (late > 0) parts.add('$late hóa đơn quá hạn');
         message(context, 'Tự động kiểm tra: ${parts.join(', ')}');
       }
-    } catch (e) {
-      debugPrint('Chưa kiểm tra được hóa đơn: $e');
+    } catch (e, st) {
+      if (kDebugMode) {
+        debugPrint('Chưa kiểm tra được hóa đơn: $e\n$st');
+      }
     } finally {
       checking = false;
     }
@@ -229,12 +282,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     setState(() {
       _landlordMode = toLandlord;
       if (!toLandlord) {
-        tenantPortalFuture = null;
+        tenantIndex = 0;
         inviteError = null;
+        _tenantPortalLoadedOnce = false;
+        _tenantPortalData = null;
+        _tenantPortalError = null;
+        _tenantPortalLoading = true;
       }
     });
     if (toLandlord) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkBilling());
+    } else {
+      unawaited(_reloadTenantPortal());
     }
   }
 
@@ -267,119 +326,134 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Widget _tenantView(BuildContext context) {
-    tenantPortalFuture ??= store.loadTenantPortalOrNull();
-    return FutureBuilder<Map<String, dynamic>?>(
-      future: tenantPortalFuture,
-      builder: (context, snapshot) {
-        final portalData = snapshot.data;
-        final isPendingTransfer = portalData?['pendingRoomTransfer'] == true;
-        final hasPortal = portalData != null && !isPendingTransfer;
-        return Scaffold(
-          backgroundColor: canvas,
-          appBar: AppBar(
-            title: Text(
-              isPendingTransfer
-                  ? 'Chuyển phòng'
-                  : hasPortal
-                  ? tenantTabLabels[tenantIndex]
-                  : 'Người thuê',
+    if (!_tenantPortalLoadedOnce && !_tenantPortalLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_landlordMode &&
+            !_tenantPortalLoadedOnce &&
+            !_tenantPortalLoading) {
+          unawaited(_reloadTenantPortal());
+        }
+      });
+    }
+    final portalData = _tenantPortalData;
+    final portalError = _tenantPortalError;
+    final isInitialLoading =
+        (_tenantPortalLoading || !_tenantPortalLoadedOnce) &&
+        portalData == null &&
+        portalError == null;
+    final isPendingTransfer = portalData?['pendingRoomTransfer'] == true;
+    final hasPortal = portalData != null && !isPendingTransfer;
+    final safeTenantIndex = tenantIndex.clamp(0, tenantTabLabels.length - 1);
+
+    return Scaffold(
+      backgroundColor: canvas,
+      appBar: AppBar(
+        title: Text(
+          isPendingTransfer
+              ? 'Chuyển phòng'
+              : hasPortal
+              ? tenantTabLabels[safeTenantIndex]
+              : 'Người thuê',
+        ),
+        actions: [
+          if (widget.landlord)
+            TextButton.icon(
+              onPressed: () => _switchMode(true),
+              icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+              label: const Text('Chủ trọ', style: TextStyle(fontSize: 12.5)),
             ),
-            actions: [
-              if (widget.landlord)
-                TextButton.icon(
-                  onPressed: () => _switchMode(true),
-                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                  label: const Text('Chủ trọ', style: TextStyle(fontSize: 12.5)),
-                ),
-              const NotificationButton(landlord: false),
-              IconButton(
-                tooltip: 'Làm mới dữ liệu',
-                icon: const Icon(Icons.refresh_rounded),
-                onPressed: () => setState(
-                  () => tenantPortalFuture = store.loadTenantPortalOrNull(),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.logout_rounded),
-                onPressed: () async {
-                  preferredLandlordMode.value = null;
-                  await GoogleAuthService.signOut();
-                },
-              ),
-            ],
+          const NotificationButton(landlord: false),
+          IconButton(
+            tooltip: 'Làm mới dữ liệu',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () {
+              unawaited(_reloadTenantPortal());
+            },
           ),
-          body: () {
-            if (snapshot.connectionState == ConnectionState.waiting &&
-                !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  box(
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Chưa tải được thông tin thuê',
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          errorText(snapshot.error),
-                          style: const TextStyle(color: muted, fontSize: 12),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: () => setState(
-                            () => tenantPortalFuture =
-                                store.loadTenantPortalOrNull(),
-                          ),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('Thử lại'),
-                        ),
-                      ],
+          IconButton(
+            icon: const Icon(Icons.logout_rounded),
+            onPressed: () async {
+              preferredLandlordMode.value = null;
+              await GoogleAuthService.signOut();
+            },
+          ),
+        ],
+      ),
+      body: () {
+        if (isInitialLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (portalError != null && portalData == null) {
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              box(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Chưa tải được thông tin thuê',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  _inviteCodeCard(context),
-                  _roleActionCard(context),
-                ],
-              );
-            }
-            if (isPendingTransfer) {
-              return _pendingTransferView(context, portalData!);
-            }
-            if (hasPortal) {
-              return TenantPortalContent(
-                index: tenantIndex,
-                data: portalData,
-                onNavigate: (value) => setState(() => tenantIndex = value),
-                onRefresh: () => setState(
-                  () => tenantPortalFuture = store.loadTenantPortalOrNull(),
+                    const SizedBox(height: 6),
+                    Text(
+                      errorText(portalError),
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () {
+                        unawaited(_reloadTenantPortal());
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Thử lại'),
+                    ),
+                  ],
                 ),
-                isLandlordAccount: widget.landlord,
-                onSwitchToLandlord: () => _switchMode(true),
-                onUpgradeToLandlord: _upgradeToLandlord,
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [_inviteCodeCard(context), _roleActionCard(context)],
-            );
-          }(),
-          bottomNavigationBar: hasPortal
-              ? TenantPortalBottomBar(
-                  selectedIndex: tenantIndex,
-                  onTap: (value) => setState(() => tenantIndex = value),
-                )
-              : null,
+              ),
+              _inviteCodeCard(context),
+              _roleActionCard(context),
+            ],
+          );
+        }
+        if (isPendingTransfer) {
+          return _pendingTransferView(context, portalData!);
+        }
+        if (hasPortal) {
+          return TenantPortalContent(
+            index: safeTenantIndex,
+            data: portalData,
+            onNavigate: (value) {
+              setState(() {
+                tenantIndex = value;
+              });
+            },
+            onRefresh: _reloadTenantPortal,
+            isLandlordAccount: widget.landlord,
+            onSwitchToLandlord: () => _switchMode(true),
+            onUpgradeToLandlord: _upgradeToLandlord,
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [_inviteCodeCard(context), _roleActionCard(context)],
         );
-      },
+      }(),
+      bottomNavigationBar: hasPortal
+          ? TenantPortalBottomBar(
+              selectedIndex: safeTenantIndex,
+              onTap: (value) {
+                setState(() {
+                  tenantIndex = value;
+                });
+              },
+            )
+          : null,
     );
   }
 
@@ -559,27 +633,28 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Future<void> _confirmRoomTransfer(String toRoomLabel) async {
     if (confirmingTransfer) return;
-    setState(() => confirmingTransfer = true);
+    setState(() {
+      confirmingTransfer = true;
+    });
     try {
       await store.confirmRoomTransfer();
-      if (!mounted) return;
-      setState(() {
-        tenantIndex = 0;
-        tenantPortalFuture = store.loadTenantPortalOrNull();
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          message(
-            context,
-            'Đã xác nhận chuyển phòng! Chào mừng bạn đến $toRoomLabel.',
-          );
-        }
-      });
-    } catch (e) {
-      if (mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (mounted) showError(context, e, st);
+      return;
     } finally {
-      if (mounted) setState(() => confirmingTransfer = false);
+      if (mounted) {
+        setState(() {
+          confirmingTransfer = false;
+        });
+      }
     }
+    if (!mounted) return;
+    await _reloadTenantPortal(resetIndex: true);
+    if (!mounted) return;
+    message(
+      context,
+      'Đã xác nhận chuyển phòng! Chào mừng bạn đến $toRoomLabel.',
+    );
   }
 
   Widget _inviteCodeCard(BuildContext context) {
@@ -660,7 +735,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (joiningByInvite) return;
     final raw = inviteController.text.trim().toUpperCase();
     if (raw.isEmpty) {
-      setState(() => inviteError = 'Vui lòng nhập mã mời từ chủ trọ');
+      setState(() {
+        inviteError = 'Vui lòng nhập mã mời từ chủ trọ';
+      });
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
@@ -668,36 +745,39 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       joiningByInvite = true;
       inviteError = null;
     });
+    final Map<String, dynamic> result;
     try {
-      final result = await store.joinRoomByInviteCode(raw);
-      if (!mounted) return;
-      inviteController.clear();
-      final roomName = '${result['roomName'] ?? ''}'.trim();
-      setState(() {
-        tenantIndex = 0;
-        tenantPortalFuture = store.loadTenantPortalOrNull();
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          message(
-            this.context,
-            roomName.isNotEmpty
-                ? 'Đã tham gia $roomName thành công!'
-                : 'Đã liên kết phòng thuê thành công!',
-          );
-        }
-      });
-    } catch (error) {
+      result = await store.joinRoomByInviteCode(raw);
+    } catch (error, st) {
+      if (kDebugMode) {
+        debugPrint('Lỗi tham gia bằng mã mời: $error\n$st');
+      }
       if (!mounted) return;
       setState(() {
         inviteError =
             error is FirebaseException && error.code == 'permission-denied'
-            ? 'Chưa đủ quyền truy cập Firestore. Hãy triển khai firestore.rules mới nhất.'
+            ? 'Tài khoản chưa đủ quyền truy cập dữ liệu phòng. Vui lòng thử lại hoặc liên hệ chủ trọ.'
             : errorText(error);
       });
+      return;
     } finally {
-      if (mounted) setState(() => joiningByInvite = false);
+      if (mounted) {
+        setState(() {
+          joiningByInvite = false;
+        });
+      }
     }
+    if (!mounted) return;
+    inviteController.clear();
+    final roomName = '${result['roomName'] ?? ''}'.trim();
+    await _reloadTenantPortal(resetIndex: true);
+    if (!mounted) return;
+    message(
+      this.context,
+      roomName.isNotEmpty
+          ? 'Đã tham gia $roomName thành công!'
+          : 'Đã liên kết phòng thuê thành công!',
+    );
   }
 
   Widget _roleActionCard(BuildContext context) {
@@ -812,19 +892,24 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           );
         }
       });
-    } catch (e) {
+    } catch (e, st) {
       preferredLandlordMode.value = previousPreferredMode;
       if (!mounted) return;
       if (e is FirebaseException && e.code == 'permission-denied') {
+        if (kDebugMode) debugPrint('Upgrade landlord permission-denied: $e\n$st');
         message(
           context,
-          'Chưa cấp quyền đăng ký Chủ trọ trên Firestore. Hãy triển khai firestore.rules mới nhất.',
+          'Tài khoản chưa được cấp quyền đăng ký Chủ trọ. Vui lòng thử lại sau.',
         );
       } else {
-        message(context, errorText(e));
+        showError(context, e, st);
       }
     } finally {
-      if (mounted) setState(() => upgradingToLandlord = false);
+      if (mounted) {
+        setState(() {
+          upgradingToLandlord = false;
+        });
+      }
     }
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/common.dart';
@@ -76,8 +77,12 @@ class NotificationPage extends StatelessWidget {
                           }
                           try {
                             await store.markRead(n.id);
-                          } catch (e) {
-                            if (context.mounted) message(context, e.toString());
+                          } catch (e, st) {
+                            if (kDebugMode) {
+                              debugPrint(
+                                'Không đánh dấu đã đọc thông báo ${n.id}: $e\n$st',
+                              );
+                            }
                           }
                           if (!context.mounted) return;
                           if (n.text('invoiceId').isNotEmpty) {

@@ -5,7 +5,11 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:capstone1/firebase_options.dart';
@@ -206,5 +210,92 @@ void main() {
     await tester.tap(find.text('Dịch vụ'));
     await tester.tap(find.text('Bảo trì'));
     expect(tapped, ['tenants', 'services', 'maintenance']);
+  });
+
+  test('errorText converts technical errors to friendly Vietnamese', () {
+    expect(isInternalTechnicalError(FlutterError('setState() callback argument returned a Future.')), isTrue);
+    expect(isInternalTechnicalError(AssertionError('failed assertion')), isTrue);
+    expect(isInternalTechnicalError(StateError('No element')), isTrue);
+    expect(
+      isInternalTechnicalError(
+        StateError('Mã mời không tồn tại hoặc không chính xác'),
+      ),
+      isFalse,
+    );
+
+    expect(
+      errorText(StateError('Mã mời không tồn tại hoặc không chính xác')),
+      'Mã mời không tồn tại hoặc không chính xác',
+    );
+    expect(
+      errorText(TimeoutException('Future not completed')),
+      'Kết nối quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.',
+    );
+    expect(
+      errorText(
+        FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'unavailable',
+          message: 'Unable to resolve host firestore.googleapis.com',
+        ),
+      ),
+      'Không kết nối được máy chủ. Vui lòng kiểm tra Internet và thử lại.',
+    );
+    expect(
+      errorText(
+        PlatformException(code: 'network_error', message: 'ApiException: 7'),
+      ),
+      'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.',
+    );
+    expect(
+      errorText(Exception('SocketException: Failed host lookup')),
+      'Không có kết nối mạng. Vui lòng kiểm tra Internet và thử lại.',
+    );
+  });
+
+  testWidgets('showError and message suppress FlutterError and AssertionError on SnackBar', (
+    WidgetTester tester,
+  ) async {
+    late BuildContext capturedContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              capturedContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    showError(
+      capturedContext,
+      FlutterError('setState() callback argument returned a Future.'),
+    );
+    await tester.pump();
+    expect(find.byType(SnackBar), findsNothing);
+
+    showError(capturedContext, AssertionError('some assertion'));
+    await tester.pump();
+    expect(find.byType(SnackBar), findsNothing);
+
+    message(
+      capturedContext,
+      'FlutterError: setState() callback argument returned a Future.',
+    );
+    await tester.pump();
+    expect(find.byType(SnackBar), findsNothing);
+
+    showError(
+      capturedContext,
+      StateError('Mã mời không tồn tại hoặc không chính xác'),
+    );
+    await tester.pump();
+    expect(
+      find.text('Mã mời không tồn tại hoặc không chính xác'),
+      findsOneWidget,
+    );
   });
 }

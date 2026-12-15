@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../utils/validators.dart';
@@ -165,7 +166,11 @@ class _RegisterPageState extends State<RegisterPage> {
           ),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
+      if (isInternalTechnicalError(e)) {
+        if (kDebugMode) debugPrint('Internal error in _register: $e\n$st');
+        return;
+      }
       if (!mounted) return;
       final detail = errorText(e);
       setState(() {
@@ -186,7 +191,7 @@ class _RegisterPageState extends State<RegisterPage> {
       });
       formKey.currentState?.validate();
       if (e is! FirebaseAuthException) {
-        message(context, detail);
+        showError(context, e, st);
       }
     } finally {
       authTransitioning.value = false;

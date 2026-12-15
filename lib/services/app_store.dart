@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../models/record.dart';
 import 'spark_commands.dart';
@@ -1193,15 +1196,228 @@ class AppStore {
       .set({'readAt': FieldValue.serverTimestamp()});
 }
 
+const _dartInternalStateMessages = {
+  'No element',
+  'Too many elements',
+  'Future already completed',
+  'Stream has already been listened to.',
+  'Stream has already been listened to',
+  'Cannot add new events after calling close',
+  'Cannot fire new event. Controller is already firing an event',
+};
+
+/// Kiểm tra lỗi kỹ thuật nội bộ của framework / runtime (tuyệt đối không đẩy lên SnackBar).
+bool isInternalTechnicalError(Object? e) {
+  if (e is FlutterError || e is AssertionError) return true;
+  if (e is StateError) {
+    final msg = e.message.trim();
+    if (_dartInternalStateMessages.contains(msg)) return true;
+    return looksLikeRawTechnicalText(msg);
+  }
+  if (e is Error) return true;
+  return false;
+}
+
+/// Nhận diện chuỗi lỗi kỹ thuật thô / stack trace / assertion của Flutter & Dart.
+bool looksLikeRawTechnicalText(String text) {
+  final lower = text.toLowerCase();
+  return lower.contains('fluttererror') ||
+      lower.contains('assertionerror') ||
+      lower.contains('failed assertion') ||
+      lower.contains('callback argument returned a future') ||
+      lower.contains('setstate() called after dispose') ||
+      lower.contains('null check operator used on a null value') ||
+      lower.contains('nosuchmethoderror') ||
+      lower.contains('type \'') && lower.contains('is not a subtype of') ||
+      lower.contains('package:flutter/') ||
+      lower.contains('══╡ exception caught');
+}
+
+bool _containsVietnameseOrCleanUserText(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty || trimmed.length > 260) return false;
+  if (looksLikeRawTechnicalText(trimmed)) return false;
+  final lower = trimmed.toLowerCase();
+  if (lower.contains('exception:') ||
+      lower.contains('platformexception') ||
+      lower.contains('socketexception') ||
+      lower.contains('handshakeexception') ||
+      lower.contains('clientexception') ||
+      lower.contains('timeoutexception') ||
+      lower.contains('stacktrace') ||
+      lower.contains('dart:') ||
+      lower.contains('package:') ||
+      lower.contains('com.google.') ||
+      lower.contains('java.lang.') ||
+      lower.contains('androidx.')) {
+    return false;
+  }
+  // Có dấu tiếng Việt hoặc thông điệp ngắn gọn từ nghiệp vụ ứng dụng.
+  return RegExp(
+    r'[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]',
+    caseSensitive: false,
+  ).hasMatch(trimmed);
+}
+
 String errorText(Object? e) {
-  if (e is FirebaseFunctionsException && e.code == 'not-found') {
-    return 'Cloud Function tenantPortal chưa được triển khai. Quản trị viên cần chạy: firebase deploy --project quan-li-phong --only functions';
+  if (e == null) {
+    return 'Đã xảy ra lỗi. Vui lòng thử lại.';
   }
+
+  if (isInternalTechnicalError(e)) {
+    if (kDebugMode) {
+      debugPrint('Internal technical error: $e');
+    }
+    return 'Đã xảy ra lỗi xử lý tạm thời. Vui lòng thử lại.';
+  }
+
+  if (e is TimeoutException) {
+    if (kDebugMode) debugPrint('TimeoutException: $e');
+    return 'Kết nối quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.';
+  }
+
+  if (e is FirebaseAuthException) {
+    if (kDebugMode) {
+      debugPrint('FirebaseAuthException(${e.code}): ${e.message}');
+    }
+    return switch (e.code) {
+      'network-request-failed' =>
+        'Không có kết nối mạng. Vui lòng kiểm tra Internet và thử lại.',
+      'too-many-requests' =>
+        'Thao tác quá nhiều lần. Vui lòng thử lại sau ít phút.',
+      'user-not-found' => 'Không tìm thấy tài khoản phù hợp.',
+      'wrong-password' || 'invalid-credential' =>
+        'Thông tin đăng nhập không chính xác hoặc đã hết hạn.',
+      'invalid-email' => 'Địa chỉ email không hợp lệ.',
+      'email-already-in-use' => 'Email này đã được sử dụng bởi tài khoản khác.',
+      'weak-password' => 'Mật khẩu chưa đủ mạnh (cần ít nhất 6 ký tự).',
+      'user-disabled' => 'Tài khoản này đã bị vô hiệu hóa.',
+      'requires-recent-login' =>
+        'Phiên đăng nhập đã cũ. Vui lòng đăng nhập lại để tiếp tục.',
+      'operation-not-allowed' =>
+        'Phương thức đăng nhập này hiện chưa được bật trên hệ thống.',
+      'account-exists-with-different-credential' =>
+        'Email này đã đăng ký bằng phương thức khác. Hãy đăng nhập bằng mật khẩu.',
+      _ => 'Không thể xác thực tài khoản lúc này. Vui lòng thử lại.',
+    };
+  }
+
+  if (e is FirebaseFunctionsException) {
+    if (kDebugMode) {
+      debugPrint('FirebaseFunctionsException(${e.code}): ${e.message}');
+    }
+    final detail = e.message?.trim() ?? '';
+    if (_containsVietnameseOrCleanUserText(detail)) {
+      return detail;
+    }
+    return switch (e.code) {
+      'not-found' =>
+        'Dịch vụ máy chủ hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+      'unavailable' || 'deadline-exceeded' =>
+        'Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.',
+      'unauthenticated' =>
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      'permission-denied' =>
+        'Tài khoản không có quyền thực hiện thao tác này.',
+      'invalid-argument' || 'failed-precondition' =>
+        'Dữ liệu gửi lên chưa hợp lệ hoặc chưa đủ điều kiện thực hiện.',
+      'already-exists' => 'Dữ liệu này đã tồn tại trên hệ thống.',
+      _ => 'Máy chủ đang bận. Vui lòng thử lại sau.',
+    };
+  }
+
   if (e is FirebaseException) {
-    final details = e.message?.trim();
-    return details == null || details.isEmpty
-        ? 'Firebase ${e.code}: Không có thêm chi tiết lỗi.'
-        : 'Firebase ${e.code}: $details';
+    if (kDebugMode) {
+      debugPrint('FirebaseException(${e.plugin}/${e.code}): ${e.message}');
+    }
+    final detail = e.message?.trim() ?? '';
+    if (_containsVietnameseOrCleanUserText(detail)) {
+      return detail;
+    }
+    return switch (e.code) {
+      'unavailable' || 'network-request-failed' =>
+        'Không kết nối được máy chủ. Vui lòng kiểm tra Internet và thử lại.',
+      'deadline-exceeded' =>
+        'Kết nối tới máy chủ quá thời gian chờ. Vui lòng thử lại.',
+      'permission-denied' =>
+        'Tài khoản chưa có quyền thực hiện hoặc truy cập dữ liệu này.',
+      'unauthenticated' =>
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      'not-found' => 'Không tìm thấy dữ liệu yêu cầu.',
+      'already-exists' => 'Dữ liệu này đã tồn tại.',
+      'cancelled' || 'aborted' =>
+        'Thao tác bị gián đoạn. Vui lòng thử lại.',
+      'resource-exhausted' =>
+        'Hệ thống đang bận tạm thời. Vui lòng thử lại sau ít phút.',
+      'failed-precondition' =>
+        'Chưa thể thực hiện thao tác này. Vui lòng làm mới dữ liệu và thử lại.',
+      _ =>
+        'Không thể đồng bộ dữ liệu lúc này. Vui lòng kiểm tra mạng và thử lại.',
+    };
   }
-  return e.toString().replaceFirst('Bad state: ', '');
+
+  if (e is PlatformException) {
+    if (kDebugMode) {
+      debugPrint('PlatformException(${e.code}): ${e.message}');
+    }
+    final combined = '${e.code} ${e.message ?? ''}'.toLowerCase();
+    if (combined.contains('network') ||
+        combined.contains('socket') ||
+        combined.contains('unavailable') ||
+        combined.contains('connection')) {
+      return 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.';
+    }
+    if (combined.contains('cancel')) {
+      return 'Thao tác đã được hủy.';
+    }
+    final msg = e.message?.trim() ?? '';
+    if (_containsVietnameseOrCleanUserText(msg)) {
+      return msg;
+    }
+    return 'Thiết bị chưa thể thực hiện thao tác này. Vui lòng thử lại.';
+  }
+
+  if (e is StateError) {
+    final msg = e.message.trim();
+    if (_containsVietnameseOrCleanUserText(msg)) return msg;
+    if (kDebugMode) debugPrint('Non-user StateError: $e');
+    return 'Không thể thực hiện thao tác lúc này. Vui lòng thử lại.';
+  }
+
+  if (e is FormatException) {
+    final msg = e.message.trim();
+    if (_containsVietnameseOrCleanUserText(msg)) return msg;
+    if (kDebugMode) debugPrint('FormatException: $e');
+    return 'Định dạng dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại.';
+  }
+
+  if (e is ArgumentError) {
+    final msg = '${e.message ?? ''}'.trim();
+    if (_containsVietnameseOrCleanUserText(msg)) return msg;
+    if (kDebugMode) debugPrint('ArgumentError: $e');
+    return 'Thông tin nhập chưa hợp lệ. Vui lòng kiểm tra lại.';
+  }
+
+  if (kDebugMode) {
+    debugPrint('Unhandled exception (${e.runtimeType}): $e');
+  }
+  final raw = e.toString();
+  final lower = raw.toLowerCase();
+  if (lower.contains('socketexception') ||
+      lower.contains('failed host lookup') ||
+      lower.contains('network is unreachable') ||
+      lower.contains('connection refused') ||
+      lower.contains('connection reset') ||
+      lower.contains('handshakeexception') ||
+      lower.contains('clientexception')) {
+    return 'Không có kết nối mạng. Vui lòng kiểm tra Internet và thử lại.';
+  }
+  final cleaned = raw
+      .replaceFirst('Exception: ', '')
+      .replaceFirst('Bad state: ', '')
+      .trim();
+  if (_containsVietnameseOrCleanUserText(cleaned)) {
+    return cleaned;
+  }
+  return 'Đã xảy ra lỗi kết nối hoặc xử lý. Vui lòng thử lại.';
 }

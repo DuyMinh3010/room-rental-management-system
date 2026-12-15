@@ -288,12 +288,11 @@ class _ContractEditPageState extends State<ContractEditPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2040),
     );
-    if (picked != null) {
-      setState(() {
-        ctrl.text =
-            '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-      });
-    }
+    if (!mounted || picked == null) return;
+    setState(() {
+      ctrl.text =
+          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+    });
   }
 
   Future<void> _save(
@@ -421,8 +420,8 @@ class _ContractEditPageState extends State<ContractEditPage> {
           'Đã lưu hợp đồng ${result['number'] ?? _numberCtrl.text}',
         );
       }
-    } catch (e) {
-      if (mounted) message(context, errorText(e));
+    } catch (e, st) {
+      if (mounted) showError(context, e, st);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import 'billing.dart';
 
@@ -1905,10 +1906,15 @@ class SparkCommands {
           roomSaveStage = stage;
         },
       );
-    } on FirebaseException catch (error) {
+    } on FirebaseException catch (error, st) {
       if (action == 'saveRoom' && error.code == 'permission-denied') {
+        if (kDebugMode) {
+          debugPrint(
+            'saveRoom permission-denied at stage=$roomSaveStage: ${error.message}\n$st',
+          );
+        }
         throw StateError(
-          'Thêm phòng bị từ chối tại bước "$roomSaveStage": ${error.message ?? error.code}',
+          'Tài khoản chưa đủ quyền lưu thông tin phòng. Vui lòng kiểm tra quyền Chủ trọ và thử lại.',
         );
       }
       rethrow;

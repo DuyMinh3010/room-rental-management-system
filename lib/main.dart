@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
@@ -14,6 +15,18 @@ import 'widgets/common.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  FlutterError.onError = (FlutterErrorDetails details) {
+    if (kDebugMode) {
+      FlutterError.presentError(details);
+    }
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    if (kDebugMode) {
+      debugPrint('Uncaught platform error: $error\n$stack');
+    }
+    return true;
+  };
+
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -22,7 +35,10 @@ Future<void> main() async {
     unawaited(GoogleAuthService.ensureInitialized().catchError((_) {}));
 
     runApp(const MyApp());
-  } catch (e) {
+  } catch (e, st) {
+    if (kDebugMode) {
+      debugPrint('Lỗi khởi tạo Firebase: $e\n$st');
+    }
     runApp(
       MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -31,8 +47,8 @@ Future<void> main() async {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Chưa khởi tạo được Firebase. Kiểm tra firebase_options.dart '
-                'và cấu hình Firebase của nhóm.\n$e',
+                'Chưa khởi tạo được kết nối hệ thống. Vui lòng kiểm tra mạng và mở lại ứng dụng.\n${errorText(e)}',
+                textAlign: TextAlign.center,
               ),
             ),
           ),
@@ -185,7 +201,8 @@ class MyApp extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Không kiểm tra được trạng thái đăng nhập.\n${auth.error}',
+                    'Không kiểm tra được trạng thái đăng nhập.\n${errorText(auth.error)}',
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ),
@@ -219,7 +236,8 @@ class MyApp extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
-                            'Không kiểm tra được quyền tài khoản.\n${manager.error}',
+                            'Không kiểm tra được quyền tài khoản.\n${errorText(manager.error)}',
+                            textAlign: TextAlign.center,
                           ),
                         ),
                       ),
