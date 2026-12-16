@@ -88,7 +88,7 @@ class _MaintCreatePageState extends State<MaintCreatePage> {
       );
       if (mounted) {
         Navigator.pop(context);
-        message(context, 'Đã lưu yêu cầu bảo trì lên Firebase');
+        message(context, 'Đã lưu');
       }
     } catch (e, st) {
       if (mounted) showError(context, e, st);

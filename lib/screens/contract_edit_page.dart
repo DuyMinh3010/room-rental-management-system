@@ -255,29 +255,93 @@ class _ContractEditPageState extends State<ContractEditPage> {
     );
   }
 
-  Widget _contactField(String label, TextEditingController controller) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: TextFormField(
-          controller: controller,
-          keyboardType: label == 'Số điện thoại'
-              ? TextInputType.phone
-              : label == 'Email'
-              ? TextInputType.emailAddress
-              : TextInputType.text,
-          style: const TextStyle(color: ink, fontSize: 14),
-          decoration: _boxDecoration(hint: label),
-          validator: (value) {
-            if (label == 'Số điện thoại') {
-              return validateVietnamesePhone(value, required: false);
+  Widget _contactField(
+    String label,
+    TextEditingController controller, {
+    required List<TenantContactSnapshot> existingTenants,
+    Set<String> excludeIds = const {},
+    String? currentDraftId,
+    bool checkLeaderContact = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: TextFormField(
+      controller: controller,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      keyboardType: label == 'Số điện thoại'
+          ? TextInputType.phone
+          : label == 'Email'
+          ? TextInputType.emailAddress
+          : TextInputType.text,
+      style: const TextStyle(color: ink, fontSize: 14),
+      decoration: _boxDecoration(hint: label),
+      validator: (value) {
+        if (label == 'Số điện thoại') {
+          final formatErr = validateVietnamesePhone(value, required: false);
+          if (formatErr != null) return formatErr;
+          final norm = normalizeVietnamesePhone(value);
+          if (norm.isNotEmpty && currentDraftId != null) {
+            for (final d in _tenantDrafts) {
+              if (d.id != currentDraftId &&
+                  normalizeVietnamesePhone(d.phone.text) == norm) {
+                return 'Số điện thoại bị trùng với người thuê khác trong hợp đồng này';
+              }
             }
-            if (label == 'Email') {
-              return validateEmail(value, required: false);
+            if (checkLeaderContact &&
+                normalizeVietnamesePhone(_phoneCtrl.text) == norm) {
+              return 'Số điện thoại bị trùng với Trưởng phòng đã chọn';
             }
-            return validateIdentity(value);
-          },
-        ),
-      );
+          }
+          return findDuplicateTenantPhone(
+            value,
+            existingTenants,
+            excludeIds: excludeIds,
+          );
+        }
+        if (label == 'Email') {
+          final formatErr = validateEmail(value, required: false);
+          if (formatErr != null) return formatErr;
+          final norm = normalizeEmail(value);
+          if (norm.isNotEmpty && currentDraftId != null) {
+            for (final d in _tenantDrafts) {
+              if (d.id != currentDraftId &&
+                  normalizeEmail(d.email.text) == norm) {
+                return 'Email bị trùng với người thuê khác trong hợp đồng này';
+              }
+            }
+            if (checkLeaderContact &&
+                normalizeEmail(_emailCtrl.text) == norm) {
+              return 'Email bị trùng với Trưởng phòng đã chọn';
+            }
+          }
+          return findDuplicateTenantEmail(
+            value,
+            existingTenants,
+            excludeIds: excludeIds,
+          );
+        }
+        final formatErr = validateIdentity(value);
+        if (formatErr != null) return formatErr;
+        final norm = normalizeIdentity(value);
+        if (norm.isNotEmpty && currentDraftId != null) {
+          for (final d in _tenantDrafts) {
+            if (d.id != currentDraftId &&
+                normalizeIdentity(d.identity.text) == norm) {
+              return 'CCCD/Passport bị trùng với người thuê khác trong hợp đồng này';
+            }
+          }
+          if (checkLeaderContact &&
+              normalizeIdentity(_identityCtrl.text) == norm) {
+            return 'CCCD/Passport bị trùng với Trưởng phòng đã chọn';
+          }
+        }
+        return findDuplicateTenantIdentity(
+          value,
+          existingTenants,
+          excludeIds: excludeIds,
+        );
+      },
+    ),
+  );
 
   Future<void> _pickDate(TextEditingController ctrl) async {
     final current =
@@ -549,6 +613,22 @@ class _ContractEditPageState extends State<ContractEditPage> {
                           .toList()
                         ..sort((a, b) => naturalCompare(a.name, b.name));
                   final uniqueRooms = {for (final r in rooms) r.id: r}.values.toList();
+                  final roomNames = {
+                    for (final r in rs)
+                      if (!r.archived) r.id: r.name,
+                  };
+                  final existingTenants = [
+                    for (final t in ts)
+                      if (!t.archived)
+                        TenantContactSnapshot(
+                          id: t.id,
+                          name: t.name,
+                          roomName: roomNames[t.text('roomId')] ?? '',
+                          email: t.text('email'),
+                          phone: t.text('phone'),
+                          identity: t.text('identity'),
+                        ),
+                  ];
 
                   // Các phòng đang có hợp đồng hiệu lực (ngoại trừ hợp đồng đang sửa)
                   final occupiedRoomIds = contracts
@@ -1010,11 +1090,44 @@ class _ContractEditPageState extends State<ContractEditPage> {
                                           },
                                   ),
                                   const SizedBox(height: 10),
-                                  _contactField('Số điện thoại', tenant.phone),
-                                  _contactField('Email', tenant.email),
+                                  _contactField(
+                                    'Số điện thoại',
+                                    tenant.phone,
+                                    existingTenants: existingTenants,
+                                    excludeIds: {
+                                      tenant.id,
+                                      if (_useExistingTenant &&
+                                          validTenantId != null)
+                                        validTenantId,
+                                    },
+                                    currentDraftId: tenant.id,
+                                    checkLeaderContact: _useExistingTenant,
+                                  ),
+                                  _contactField(
+                                    'Email',
+                                    tenant.email,
+                                    existingTenants: existingTenants,
+                                    excludeIds: {
+                                      tenant.id,
+                                      if (_useExistingTenant &&
+                                          validTenantId != null)
+                                        validTenantId,
+                                    },
+                                    currentDraftId: tenant.id,
+                                    checkLeaderContact: _useExistingTenant,
+                                  ),
                                   _contactField(
                                     'CCCD/Passport',
                                     tenant.identity,
+                                    existingTenants: existingTenants,
+                                    excludeIds: {
+                                      tenant.id,
+                                      if (_useExistingTenant &&
+                                          validTenantId != null)
+                                        validTenantId,
+                                    },
+                                    currentDraftId: tenant.id,
+                                    checkLeaderContact: _useExistingTenant,
                                   ),
                                 ],
                               ),
@@ -1040,9 +1153,24 @@ class _ContractEditPageState extends State<ContractEditPage> {
                               ),
                             ),
                           ),
-                          _contactField('Số điện thoại', _phoneCtrl),
-                          _contactField('Email', _emailCtrl),
-                          _contactField('CCCD/Passport', _identityCtrl),
+                          _contactField(
+                            'Số điện thoại',
+                            _phoneCtrl,
+                            existingTenants: existingTenants,
+                            excludeIds: {?validTenantId},
+                          ),
+                          _contactField(
+                            'Email',
+                            _emailCtrl,
+                            existingTenants: existingTenants,
+                            excludeIds: {?validTenantId},
+                          ),
+                          _contactField(
+                            'CCCD/Passport',
+                            _identityCtrl,
+                            existingTenants: existingTenants,
+                            excludeIds: {?validTenantId},
+                          ),
                         ],
 
                         const SizedBox(height: 4),

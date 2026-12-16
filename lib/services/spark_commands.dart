@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import '../utils/validators.dart';
 import 'billing.dart';
 
 typedef Data = Map<String, dynamic>;
@@ -153,6 +154,106 @@ class SparkCommands {
     return (await q.get(
       const GetOptions(source: Source.server),
     )).docs.map((s) => {...s.data(), '_id': s.id}).toList();
+  }
+
+  Future<String> _conflictRoomName(Transaction tx, Data otherTenant) async {
+    final rid = '${otherTenant['roomId'] ?? ''}'.trim();
+    if (rid.isEmpty) return '';
+    final r = await read(tx, 'rooms', rid);
+    if (r == null || r['archived'] == true) return '';
+    return '${r['name'] ?? ''}'.trim();
+  }
+
+  Future<void> _assertUniqueTenantContacts(
+    Transaction tx,
+    List<TenantContactSnapshot> candidates,
+  ) async {
+    if (candidates.isEmpty) return;
+
+    final seenInBatch = <TenantContactSnapshot>[];
+    for (final c in candidates) {
+      final targetEmail = normalizeEmail(c.email);
+      final targetPhone = normalizeVietnamesePhone(c.phone);
+      final targetIdentity = normalizeIdentity(c.identity);
+
+      for (final prev in seenInBatch) {
+        if (prev.id == c.id) continue;
+        if (targetEmail.isNotEmpty &&
+            normalizeEmail(prev.email) == targetEmail) {
+          throw StateError(
+            'Email "${c.email.trim()}" bị nhập trùng giữa hai người thuê trong cùng hợp đồng.',
+          );
+        }
+        if (targetPhone.isNotEmpty &&
+            normalizeVietnamesePhone(prev.phone) == targetPhone) {
+          throw StateError(
+            'Số điện thoại "${c.phone.trim()}" bị nhập trùng giữa hai người thuê trong cùng hợp đồng.',
+          );
+        }
+        if (targetIdentity.isNotEmpty &&
+            normalizeIdentity(prev.identity) == targetIdentity) {
+          throw StateError(
+            'CCCD/Passport "${c.identity.trim()}" bị nhập trùng giữa hai người thuê trong cùng hợp đồng.',
+          );
+        }
+      }
+      seenInBatch.add(c);
+    }
+
+    final needsCheck = candidates.any(
+      (c) =>
+          normalizeEmail(c.email).isNotEmpty ||
+          normalizeVietnamesePhone(c.phone).isNotEmpty ||
+          normalizeIdentity(c.identity).isNotEmpty,
+    );
+    if (!needsCheck) return;
+
+    final excludeIds = candidates.map((c) => c.id).toSet();
+    final activeTenants = (await list('tenants'))
+        .where(
+          (t) =>
+              t['archived'] != true &&
+              !excludeIds.contains('${t['_id'] ?? ''}'),
+        )
+        .toList();
+    if (activeTenants.isEmpty) return;
+
+    for (final c in candidates) {
+      final targetEmail = normalizeEmail(c.email);
+      final targetPhone = normalizeVietnamesePhone(c.phone);
+      final targetIdentity = normalizeIdentity(c.identity);
+
+      for (final other in activeTenants) {
+        if (targetEmail.isNotEmpty &&
+            normalizeEmail('${other['email'] ?? ''}') == targetEmail) {
+          final roomName = await _conflictRoomName(tx, other);
+          final ownerLabel = formatConflictTenantOwner(
+            '${other['name'] ?? ''}',
+            roomName,
+          );
+          throw StateError('Email này đã được dùng cho $ownerLabel');
+        }
+        if (targetPhone.isNotEmpty &&
+            normalizeVietnamesePhone('${other['phone'] ?? ''}') ==
+                targetPhone) {
+          final roomName = await _conflictRoomName(tx, other);
+          final ownerLabel = formatConflictTenantOwner(
+            '${other['name'] ?? ''}',
+            roomName,
+          );
+          throw StateError('Số điện thoại này đã được dùng cho $ownerLabel');
+        }
+        if (targetIdentity.isNotEmpty &&
+            normalizeIdentity('${other['identity'] ?? ''}') == targetIdentity) {
+          final roomName = await _conflictRoomName(tx, other);
+          final ownerLabel = formatConflictTenantOwner(
+            '${other['name'] ?? ''}',
+            roomName,
+          );
+          throw StateError('CCCD/Passport này đã được dùng cho $ownerLabel');
+        }
+      }
+    }
   }
 
   void notice(
@@ -411,6 +512,15 @@ class SparkCommands {
               final name = text(d['name'], 'họ tên');
               final phone = text(d['phone'], 'số điện thoại');
               final identity = text(d['identity'], 'CCCD/Passport', optional: true);
+              await _assertUniqueTenantContacts(tx, [
+                TenantContactSnapshot(
+                  id: k,
+                  name: name,
+                  email: email,
+                  phone: phone,
+                  identity: identity,
+                ),
+              ]);
               var role = text(
                 d['role'] ?? old?['role'] ?? (activeOthers.isEmpty ? 'leader' : 'member'),
                 'vai trò',
@@ -1061,6 +1171,24 @@ class SparkCommands {
                 optional: true,
               ),
             };
+            await _assertUniqueTenantContacts(tx, [
+              if (tenantIdInput.isNotEmpty)
+                TenantContactSnapshot(
+                  id: tenantId,
+                  name: tenantName,
+                  email: contact['email'] ?? '',
+                  phone: contact['phone'] ?? '',
+                  identity: contact['identity'] ?? '',
+                ),
+              for (final created in createdTenants)
+                TenantContactSnapshot(
+                  id: '${created['_id'] ?? ''}',
+                  name: '${created['name'] ?? ''}',
+                  email: '${created['email'] ?? ''}',
+                  phone: '${created['phone'] ?? ''}',
+                  identity: '${created['identity'] ?? ''}',
+                ),
+            ]);
             for (final created in createdTenants) {
               final cId = created['_id'] as String;
               tx.set(ref('tenants', cId), {

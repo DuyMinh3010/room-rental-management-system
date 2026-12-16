@@ -738,7 +738,7 @@ class _RoomMeterEntryPageState extends State<RoomMeterEntryPage> {
       }
       if (mounted) {
         Navigator.pop(context);
-        message(context, 'Đã lưu chỉ số lên Firebase');
+        message(context, 'Đã lưu');
       }
     } catch (e, st) {
       if (mounted) showError(context, e, st);

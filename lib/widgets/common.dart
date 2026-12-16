@@ -58,7 +58,7 @@ void showError(
 Future<void> perform(
   BuildContext context,
   Future<dynamic> Function() action, [
-  String success = 'Đã lưu lên Firebase',
+  String success = 'Đã lưu',
 ]) async {
   // Dialog chặn bấm lặp và không cho rời màn hình khi thao tác đang chờ server.
   showDialog<void>(

@@ -84,7 +84,7 @@ class _ServiceEditPageState extends State<ServiceEditPage> {
       await store.command('saveService', id: widget.service?.id, data: data);
       if (mounted) {
         Navigator.pop(context);
-        message(context, 'Đã lưu lên Firebase');
+        message(context, 'Đã lưu');
       }
     } catch (e, st) {
       if (mounted) showError(context, e, st);

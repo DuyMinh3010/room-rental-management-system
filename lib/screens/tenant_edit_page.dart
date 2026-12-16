@@ -439,9 +439,30 @@ class _TenantEditPageState extends State<TenantEditPage> {
         body: RecordsView(
           collection: 'rooms',
           builder: (_, rs) => RecordsView(
-            collection: 'contracts',
-            builder: (_, contracts) {
-              final day = todayVi();
+            collection: 'tenants',
+            builder: (_, allTenants) => RecordsView(
+              collection: 'contracts',
+              builder: (_, contracts) {
+                final roomNames = {
+                  for (final r in rs)
+                    if (!r.archived) r.id: r.name,
+                };
+                final existingTenants = [
+                  for (final t in allTenants)
+                    if (!t.archived)
+                      TenantContactSnapshot(
+                        id: t.id,
+                        name: t.name,
+                        roomName: roomNames[t.text('roomId')] ?? '',
+                        email: t.text('email'),
+                        phone: t.text('phone'),
+                        identity: t.text('identity'),
+                      ),
+                ];
+                final selfExclude = widget.tenant == null
+                    ? const <String>{}
+                    : {widget.tenant!.id};
+                final day = todayVi();
               final contractedRoomIds = contracts
                   .where((c) => isContractEffective(c, day))
                   .map((c) => c.text('roomId'))
@@ -503,21 +524,34 @@ class _TenantEditPageState extends State<TenantEditPage> {
                     controller: _phoneCtrl,
                     enabled: !_saving,
                     keyboardType: TextInputType.phone,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     style: const TextStyle(color: ink, fontSize: 13.5),
                     decoration: formDecoration(hint: 'Nhập số điện thoại'),
                     validator: (v) =>
-                        validateVietnamesePhone(v, required: true),
+                        validateVietnamesePhone(v, required: true) ??
+                        findDuplicateTenantPhone(
+                          v,
+                          existingTenants,
+                          excludeIds: selfExclude,
+                        ),
                   ),
                   const SizedBox(height: 14),
                   formLabel('CCCD / Passport'),
                   TextFormField(
                     controller: _identityCtrl,
                     enabled: !_saving,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     style: const TextStyle(color: ink, fontSize: 13.5),
                     decoration: formDecoration(
                       hint: 'Nhập 12 số CCCD hoặc Passport',
                     ),
-                    validator: (v) => validateIdentity(v, required: false),
+                    validator: (v) =>
+                        validateIdentity(v, required: false) ??
+                        findDuplicateTenantIdentity(
+                          v,
+                          existingTenants,
+                          excludeIds: selfExclude,
+                        ),
                   ),
                   const SizedBox(height: 14),
                   formLabel('Ảnh chụp Căn cước công dân (CCCD)'),
@@ -613,11 +647,18 @@ class _TenantEditPageState extends State<TenantEditPage> {
                     controller: _emailCtrl,
                     enabled: !_saving,
                     keyboardType: TextInputType.emailAddress,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     style: const TextStyle(color: ink, fontSize: 13.5),
                     decoration: formDecoration(
                       hint: 'Nhập đúng email người thuê sẽ xác minh',
                     ),
-                    validator: (v) => validateEmail(v, required: false),
+                    validator: (v) =>
+                        validateEmail(v, required: false) ??
+                        findDuplicateTenantEmail(
+                          v,
+                          existingTenants,
+                          excludeIds: selfExclude,
+                        ),
                   ),
                   const SizedBox(height: 14),
                   formLabel('Ngày sinh'),
@@ -672,7 +713,8 @@ class _TenantEditPageState extends State<TenantEditPage> {
                   ],
                 ),
               );
-            },
+              },
+            ),
           ),
         ),
       ),
