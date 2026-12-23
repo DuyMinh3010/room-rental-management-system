@@ -52,3 +52,7 @@ app.*.map.json
 **/keystore-credentials.txt
 *.jks
 *.keystore
+
+# Local submission archives
+*.rar
+/submission/
